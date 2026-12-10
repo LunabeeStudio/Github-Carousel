@@ -63,10 +63,12 @@
   }
 
   // GitHub swaps pages without a full reload and loads comments late, so rescan on DOM changes.
+  // A timer, not requestAnimationFrame: Chrome may not run animation frames for a pane it does
+  // not paint (an inactive split-view pane), and the scan would then never happen.
   let timer = 0;
   const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => requestAnimationFrame(scan), 150);
+    timer = setTimeout(scan, 150);
   };
   new MutationObserver(records => {
     if (records.some(r => r.addedNodes.length)) schedule();
@@ -74,6 +76,10 @@
   document.addEventListener('turbo:load', schedule);
   document.addEventListener('turbo:render', schedule);
   window.addEventListener('popstate', schedule);
+  // Catch up when a split-view pane or a background window is shown or focused.
+  document.addEventListener('visibilitychange', schedule);
+  window.addEventListener('focus', schedule);
+  window.addEventListener('pageshow', schedule);
 
   GHCSettings.load();
   scan();

@@ -154,11 +154,20 @@ const GHCCarousel = (() => {
       bindViewport(t, j);
       return t;
     });
-    requestAnimationFrame(() => S && S.T.forEach((t, j) => {
+    nextFrame(() => S && S.T.forEach((t, j) => {
       const keep = opts().keep && prev[j]?.ready ? prev[j] : null;
       const done = () => S && fit(t, keep);
       if (t.img.complete && t.img.naturalWidth) done(); else t.img.onload = done;
     }));
+  }
+
+  // Next animation frame, with a timer fallback: Chrome may not run animation frames for a
+  // pane it does not paint (an inactive split-view pane).
+  function nextFrame(fn) {
+    let done = false;
+    const run = () => { if (!done) { done = true; fn(); } };
+    requestAnimationFrame(run);
+    setTimeout(run, 50);
   }
 
   function fit(t, keep) {
