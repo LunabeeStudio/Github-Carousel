@@ -1,0 +1,30 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // Not local>LunabeeStudio/renovate-config: this repository is public, and Renovate doesn't let a public repository
+  // read a private repository's preset. Same rules as the other public LunabeeStudio repositories (berth): keep them
+  // in step.
+  extends: [
+    'config:recommended',
+    ':dependencyDashboard',
+  ],
+  labels: [
+    '💎 Dependencies',
+  ],
+  packageRules: [
+    {
+      groupName: 'all non-major dependencies',
+      groupSlug: 'all-minor-patch',
+      matchPackageNames: [
+        '*',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+      ],
+    },
+    {
+      matchCurrentVersion: '0',
+      enabled: false,
+    },
+  ],
+}
