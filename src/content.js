@@ -18,14 +18,19 @@
     };
   }
 
+  // A lone dash marks a missing side (a new screen has no Before); it is not a caption.
+  const caption = td => td.textContent.trim().replace(/^[-–—]$/, '');
+
   function parseTable(table) {
-    const head = table.tHead?.rows[0];
+    // Raw HTML tables often have their header cells in a plain first row, without <thead>.
+    const first = table.rows[0];
+    const head = table.tHead?.rows[0] ?? (first && [...first.cells].every(c => c.tagName === 'TH') ? first : undefined);
     // People sometimes put screenshots in the Markdown header row itself.
     const headIsData = !!head && shots(head).length > 0;
     const headers = head && !headIsData ? [...head.cells].map(c => c.textContent.trim()) : [];
     return [...table.rows].filter(tr => tr !== head || headIsData).map(tr => {
       const tds = [...tr.cells];
-      const label = tds.map(td => shots(td).length ? '' : td.textContent.trim()).find(Boolean) || '';
+      const label = tds.map(td => shots(td).length ? '' : caption(td)).find(Boolean) || '';
       const cells = [];
       tds.forEach((td, ci) => shots(td).forEach(img => cells.push(cell(img, headers[ci] || '', td))));
       return { tr, label, cells };

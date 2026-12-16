@@ -22,10 +22,10 @@ After pulling changes, click the reload icon on the extension card, then refresh
 
 ## Features
 
-- **Slides follow the table.** One table row per slide shows Before and After side by side, captioned with the column headers. One image per slide is the other option. Rows with more than 4 images always open one image at a time.
+- **Slides follow the table.** One table row per slide shows its images side by side (Before and After, or Before, Expected and After when the table includes the mockup), captioned with the column headers. One image per slide is the other option. Rows with more than 4 images always open one image at a time.
 - **Captions** come from the column header, or from the text in the image's cell (for example a `<sub>` under the image) when the table has no header row.
 - **Zoom:** pinch or Ctrl + scroll at the pointer, scroll or drag to pan, double-click to zoom in or back to fit. **1:1** shows real image pixels.
-- **Sync zoom** moves every column together, so the same detail lines up in Before and After.
+- **Sync zoom** moves every column together, so the same detail lines up in Before, Expected and After, even when the mockup has another pixel size or height.
 - **Open original** opens the current image in a new tab. Cmd-click or Ctrl-click on a screenshot still opens the raw file directly.
 - **Full-size images:** the carousel loads the original upload, not the small version shown in the table.
 - Works after GitHub's in-page navigation, on comments loaded later, and in light and dark themes.

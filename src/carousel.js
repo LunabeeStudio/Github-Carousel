@@ -150,12 +150,14 @@ const GHCCarousel = (() => {
       cap.textContent = sl.cells.length > 1 ? c.header : '';
       img.src = c.src; img.alt = c.alt || c.header; img.draggable = false;
       vp.append(img); panel.append(cap, vp); panelsEl.append(panel);
-      const t = { vp, img, s: 1, x: 0, y: 0, fw: 0, fh: 0, nw: 1, vw: 0, vh: 0, ready: false };
+      const t = { vp, img, header: c.header, s: 1, x: 0, y: 0, fw: 0, fh: 0, nw: 1, vw: 0, vh: 0, ready: false };
       bindViewport(t, j);
       return t;
     });
     nextFrame(() => S && S.T.forEach((t, j) => {
-      const keep = opts().keep && prev[j]?.ready ? prev[j] : null;
+      // By column: a row without a Before starts at Expected.
+      const same = prev.find(p => p.header && p.header === t.header) ?? prev[j];
+      const keep = opts().keep && same?.ready ? same : null;
       const done = () => S && fit(t, keep);
       if (t.img.complete && t.img.naturalWidth) done(); else t.img.onload = done;
     }));
@@ -191,7 +193,8 @@ const GHCCarousel = (() => {
   }
 
   const ready = () => S.T.filter(t => t.ready);
-  const targets = j => opts().sync ? ready() : [S.T[j]].filter(t => t.ready);
+  // The column the others follow when zoom is synced.
+  const lead = j => [S.T[j], S.T[S.active], ...S.T].find(t => t?.ready);
   const maxScale = t => Math.max(4, (t.nw / t.fw) * 4);
 
   function zoomAt(list, f, px, py) {
@@ -207,6 +210,34 @@ const GHCCarousel = (() => {
   const zoomTo = (list, fn) => list.forEach(t => zoomAt([t], fn(t) / t.s));
   const pan = (list, dx, dy) => list.forEach(t => { t.x += dx; t.y += dy; apply(t); });
 
+  // Line the other columns up on `a`: same displayed width, same spot. A mockup rarely has the pixel
+  // size or the height of the app's screenshots, so equal scales would show different details.
+  function follow(a) {
+    ready().forEach(t => {
+      if (t === a) return;
+      const w = a.fw * a.s;
+      t.s = a.s <= 1.001 ? 1 : Math.min(maxScale(t), Math.max(1, w / t.fw));
+      const k = t.fw * t.s / w;
+      t.x = t.vw / 2 - (a.vw / 2 - a.x) * k;
+      t.y = t.vh / 2 - (a.vh / 2 - a.y) * k;
+      apply(t);
+    });
+  }
+
+  // Run `fn` on column j and make the others follow, or on the columns of `alone` when sync is off.
+  function move(j, fn, alone = [S.T[j]].filter(t => t?.ready), a = lead(j)) {
+    if (!opts().sync) return fn(alone);
+    if (!a) return;
+    fn([a]);
+    follow(a);
+  }
+
+  // Panning over a column that still fits moves the ones that are zoomed (a taller mockup zooms first).
+  function panFrom(j, dx, dy) {
+    const a = lead(j);
+    move(j, l => pan(l, dx, dy), undefined, a?.s > 1.001 ? a : ready().find(t => t.s > 1.001));
+  }
+
   function bindViewport(t, j) {
     const vp = t.vp, pts = new Map();
     let last = { n: 0 }, start = null;
@@ -221,9 +252,9 @@ const GHCCarousel = (() => {
     vp.addEventListener('wheel', e => {
       e.preventDefault();
       // Trackpad pinch arrives as a wheel event with ctrlKey.
-      if (!e.ctrlKey && !opts().wheelZoom) return pan(targets(j), -e.deltaX, -e.deltaY);
+      if (!e.ctrlKey && !opts().wheelZoom) return panFrom(j, -e.deltaX, -e.deltaY);
       const [px, py] = local(e.clientX, e.clientY);
-      zoomAt(targets(j), Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), px, py);
+      move(j, l => zoomAt(l, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), px, py));
     }, { passive: false });
 
     vp.addEventListener('pointerdown', e => {
@@ -238,11 +269,11 @@ const GHCCarousel = (() => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const cur = snap();
-      if (cur.n === 1 && last.n === 1 && t.s > 1.01) pan(targets(j), cur.cx - last.cx, cur.cy - last.cy);
+      if (cur.n === 1 && last.n === 1 && t.s > 1.01) panFrom(j, cur.cx - last.cx, cur.cy - last.cy);
       if (cur.n === 2 && last.n === 2) {
         const [px, py] = local(cur.cx, cur.cy);
-        zoomAt(targets(j), cur.d / last.d, px, py);
-        pan(targets(j), cur.cx - last.cx, cur.cy - last.cy);
+        const f = cur.d / last.d, dx = cur.cx - last.cx, dy = cur.cy - last.cy;
+        move(j, l => { zoomAt(l, f, px, py); pan(l, dx, dy); });
         start = null;
       }
       last = cur;
@@ -264,17 +295,15 @@ const GHCCarousel = (() => {
 
     vp.addEventListener('dblclick', e => {
       const [px, py] = local(e.clientX, e.clientY);
-      if (t.s > 1.01) zoomTo(targets(j), () => 1);
-      else zoomAt(targets(j), 2.5, px, py);
+      const out = t.s > 1.01;
+      move(j, l => out ? zoomTo(l, () => 1) : zoomAt(l, 2.5, px, py));
     });
   }
 
   function setSync(on) {
     GHCSettings.set({ sync: on });
-    if (on && S && S.T[0]?.ready) {
-      const a = S.T[0];
-      ready().slice(1).forEach(t => { t.s = a.s; t.x = a.x; t.y = a.y; apply(t); });
-    }
+    const a = on && S && lead(S.active);
+    if (a) follow(a);
   }
 
   function openOriginal() {
@@ -286,10 +315,10 @@ const GHCCarousel = (() => {
   const ACTIONS = {
     prev: () => go(S.i - 1),
     next: () => go(S.i + 1),
-    in: () => zoomAt(ready(), 1.25),
-    out: () => zoomAt(ready(), 1 / 1.25),
+    in: () => move(S.active, l => zoomAt(l, 1.25), ready()),
+    out: () => move(S.active, l => zoomAt(l, 1 / 1.25), ready()),
     fit: () => zoomTo(ready(), () => 1),
-    actual: () => zoomTo(ready(), t => t.nw / t.fw),
+    actual: () => move(S.active, l => zoomTo(l, t => t.nw / t.fw), ready()),
     original: openOriginal,
     close
   };
